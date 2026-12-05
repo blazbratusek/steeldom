@@ -98,7 +98,7 @@
   });
 
   // floating contact: show after scrolling past hero, hide near contact form
-  var fab = document.querySelector('.fab'), kontakt = document.getElementById('kontakt');
+  var fab = document.querySelector('.fab'), kontakt = document.getElementById('ponudba');
   if (fab) {
     var fabUpd = function () {
       var past = window.scrollY > 500;
@@ -107,6 +107,75 @@
     };
     window.addEventListener('scroll', fabUpd, { passive: true }); fabUpd();
   }
+
+
+  // ---------- Multi-step quote form ----------
+  (function () {
+    var f = document.getElementById('quote-form');
+    if (!f) return;
+    var steps = f.querySelectorAll('.qf-step'), cur = 1, n = steps.length;
+    var next = document.getElementById('qf-next'), back = document.getElementById('qf-back'), send = document.getElementById('qf-send');
+    var cnt = document.getElementById('qf-count'), fill = document.getElementById('qf-fill'), out = document.getElementById('qf-msg');
+    function show(k) {
+      cur = k;
+      steps.forEach(function (s) { s.classList.toggle('on', +s.dataset.step === k); });
+      cnt.textContent = 'Korak ' + k + ' od ' + n;
+      fill.style.width = (k / n * 100) + '%';
+      back.hidden = k === 1; next.hidden = k === n; send.hidden = k !== n;
+      clearErr();
+    }
+    function clearErr() { f.querySelectorAll('.qf-err').forEach(function (e) { e.remove(); }); }
+    function valid(k) {
+      clearErr();
+      var s = f.querySelector('.qf-step[data-step="' + k + '"]'), ok = true;
+      if (k === 1 && !f.querySelector('input[name=type]:checked')) {
+        ok = false; s.insertAdjacentHTML('beforeend', '<p class="qf-err">Izberi, kaj potrebuješ.</p>');
+      }
+      s.querySelectorAll('input[required]:not([type=radio])').forEach(function (i) {
+        if (!i.value.trim() || (i.type === 'email' && i.value && !i.checkValidity())) {
+          if (ok) i.focus();
+          ok = false; i.insertAdjacentHTML('afterend', '<p class="qf-err">To polje je obvezno.</p>');
+        }
+      });
+      return ok;
+    }
+    next.addEventListener('click', function () { if (valid(cur)) { show(cur + 1); f.scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
+    back.addEventListener('click', function () { show(cur - 1); });
+    // choosing a tile moves on automatically
+    f.querySelectorAll('input[name=type]').forEach(function (r) {
+      r.addEventListener('change', function () { setTimeout(function () { if (cur === 1) show(2); }, 220); });
+    });
+    // service links preselect type
+    document.querySelectorAll('[data-type]').forEach(function (a) {
+      a.addEventListener('click', function () {
+        var r = f.querySelector('input[name=type][value="' + a.getAttribute('data-type') + '"]');
+        if (r) { r.checked = true; show(2); }
+      });
+    });
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!valid(cur)) return;
+      var t = f.querySelector('input[name=type]:checked');
+      f.subject.value = 'Povpraševanje: ' + (t ? t.value : '') + ' – ' + (f.city.value || '') + ' – steeldom.si';
+      if (f.email.value) f.insertAdjacentHTML('beforeend', '<input type="hidden" name="replyto" value="' + f.email.value.replace(/"/g, '') + '">');
+      send.disabled = true; send.textContent = 'Pošiljam …'; out.className = 'form-msg';
+      fetch('https://api.web3forms.com/submit', { method: 'POST', headers: { 'Accept': 'application/json' }, body: new FormData(f) })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (!d || !d.success) throw 0;
+          f.querySelector('.qf-head').hidden = true;
+          steps.forEach(function (s) { s.classList.remove('on'); });
+          f.querySelector('.qf-nav').hidden = true;
+          document.getElementById('qf-done').hidden = false;
+        })
+        .catch(function () {
+          out.className = 'form-msg err';
+          out.textContent = 'Pošiljanje ni uspelo. Pokliči nas na +386 70 557 514 ali piši na info@steeldom.si.';
+        })
+        .finally(function () { send.disabled = false; send.textContent = 'Pošlji povpraševanje'; });
+    });
+    show(1);
+  })();
 
   var y = document.getElementById('year');
   if (y) y.textContent = new Date().getFullYear();
